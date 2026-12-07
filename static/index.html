@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Downloader</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,sans-serif;background:#0f1117;color:#e8e8ef;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{width:100%;max-width:640px;background:#181b25;border:1px solid #262a38;border-radius:16px;padding:32px}
+  h1{font-size:26px;font-weight:700;margin-bottom:6px}
+  .sub{color:#9aa0b4;font-size:14px;margin-bottom:24px}
+  .row{display:flex;gap:10px}
+  input[type=text]{flex:1;padding:14px 16px;border-radius:10px;border:1px solid #2e3344;background:#0f1117;color:#fff;font-size:15px;outline:none}
+  input[type=text]:focus{border-color:#6B3FE7}
+  button{padding:14px 20px;border:0;border-radius:10px;background:#6B3FE7;color:#fff;font-weight:600;font-size:15px;cursor:pointer;transition:.15s}
+  button:hover{background:#5a31cc}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .sites{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .sites span{font-size:12px;color:#9aa0b4;background:#20242f;padding:4px 10px;border-radius:999px}
+  #result{display:none;margin-top:24px;border-top:1px solid #262a38;padding-top:24px}
+  .meta{display:flex;gap:16px;align-items:flex-start}
+  .meta img{width:160px;height:90px;object-fit:cover;border-radius:8px;background:#000;flex-shrink:0}
+  .meta h2{font-size:16px;font-weight:600;line-height:1.4;margin-bottom:4px}
+  .meta p{font-size:13px;color:#9aa0b4}
+  .opts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap;align-items:center}
+  select{padding:12px 14px;border-radius:10px;border:1px solid #2e3344;background:#0f1117;color:#fff;font-size:14px}
+  label{font-size:14px;color:#c7cbe0;display:flex;align-items:center;gap:6px}
+  #status{margin-top:14px;font-size:14px;color:#9aa0b4;min-height:20px}
+  .err{color:#ff6b6b}
+  .ok{color:#4ade80}
+  @media(max-width:520px){.row{flex-direction:column}.meta{flex-direction:column}.meta img{width:100%;height:auto}}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Video Downloader</h1>
+  <p class="sub">Paste a link from Facebook, TikTok, Instagram, YouTube, X, Reddit, Vimeo and 1,800+ other sites.</p>
+
+  <div class="row">
+    <input type="text" id="url" placeholder="https://www.tiktok.com/@user/video/..." autocomplete="off">
+    <button id="fetchBtn">Fetch</button>
+  </div>
+  <div class="sites">
+    <span>Facebook</span><span>TikTok</span><span>Instagram</span><span>YouTube</span><span>X / Twitter</span><span>Reddit</span><span>Vimeo</span><span>Pinterest</span>
+  </div>
+
+  <div id="result">
+    <div class="meta">
+      <img id="thumb" alt="Thumbnail">
+      <div>
+        <h2 id="title"></h2>
+        <p id="info"></p>
+      </div>
+    </div>
+    <div class="opts">
+      <select id="quality"></select>
+      <label><input type="checkbox" id="audioOnly"> Audio only (MP3)</label>
+      <button id="dlBtn">Download</button>
+    </div>
+  </div>
+  <div id="status"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let currentUrl = "";
+
+function setStatus(msg, cls){ $('status').textContent = msg; $('status').className = cls || ''; }
+function fmtDuration(s){ if(!s) return ''; s=Math.round(s); const m=Math.floor(s/60), r=s%60; return `${m}:${String(r).padStart(2,'0')}`; }
+
+$('fetchBtn').onclick = async () => {
+  const url = $('url').value.trim();
+  if(!url){ setStatus('Paste a link first.', 'err'); return; }
+  currentUrl = url;
+  $('fetchBtn').disabled = true;
+  $('result').style.display = 'none';
+  setStatus('Reading link…');
+  try{
+    const r = await fetch('/api/info', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url})});
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.detail || 'Failed');
+    $('title').textContent = data.title;
+    $('info').textContent = [data.site, data.uploader, fmtDuration(data.duration)].filter(Boolean).join(' · ');
+    if(data.thumbnail){ $('thumb').src = data.thumbnail; $('thumb').style.display='block'; } else { $('thumb').style.display='none'; }
+    $('quality').innerHTML = '<option value="best">Best available</option>' +
+      data.qualities.filter(q => q.value !== 'best').map(q => `<option value="${q.value}">${q.label}</option>`).join('');
+    $('result').style.display = 'block';
+    setStatus('Ready. Pick a quality and click Download.', 'ok');
+  }catch(e){ setStatus(e.message, 'err'); }
+  finally{ $('fetchBtn').disabled = false; }
+};
+
+$('url').addEventListener('keydown', e => { if(e.key === 'Enter') $('fetchBtn').click(); });
+
+$('dlBtn').onclick = () => {
+  const q = $('quality').value;
+  const audio = $('audioOnly').checked;
+  const href = `/api/download?url=${encodeURIComponent(currentUrl)}&quality=${encodeURIComponent(q)}&audio_only=${audio}`;
+  setStatus('Downloading on the server, your browser will save the file when it is ready. Large videos can take a minute.');
+  window.location.href = href;
+};
+</script>
+</body>
+</html>
